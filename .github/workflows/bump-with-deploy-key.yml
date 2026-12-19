@@ -1,0 +1,41 @@
+name: Bump image tag (deploy key)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that the deploy key secret is set
+        env:
+          DEPLOY_KEY: ${{ secrets.GITOPS_DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::Secret GITOPS_DEPLOY_KEY is not set"
+            exit 1
+          fi
+
+      - name: Check out payments-gitops
+        uses: actions/checkout@v5
+        with:
+          repository: richardfan1126-sandbox/payments-gitops
+          ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
+
+      - name: Set image tag
+        run: yq -i '.image.tag = strenv(GITHUB_SHA)' apps/payments-api/values.yaml
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet; then
+            echo "image.tag is already $GITHUB_SHA, nothing to push"
+            exit 0
+          fi
+          git commit -am "Deploy payments-api $GITHUB_SHA" \
+            -m "Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+          git push
